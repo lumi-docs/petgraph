@@ -9,12 +9,13 @@ use core::{
     marker::PhantomData,
     mem::size_of,
     ops::{Index, IndexMut},
-    slice,
 };
+
+use imbl::Vector as ImblVec;
 
 use fixedbitset::FixedBitSet;
 
-use super::{index_twice, Edge, Frozen, GraphError, Node, Pair, DIRECTIONS};
+use super::{Edge, Frozen, GraphError, Node, DIRECTIONS};
 use crate::iter_format::{DebugMap, IterFormatExt, NoPretty};
 use crate::iter_utils::IterUtilsExt;
 use crate::visit::{self, EdgeIndexable, EdgeRef, IntoEdgeReferences, NodeIndexable};
@@ -241,19 +242,23 @@ where
     }
 
     /// Reverse the direction of all edges
-    pub fn reverse(&mut self) {
+    pub fn reverse(&mut self)
+    where
+        N: Clone,
+        E: Clone,
+    {
         // swap edge endpoints,
         // edge incoming / outgoing lists,
         // node incoming / outgoing lists
-        for edge in &mut self.g.edges {
-            if edge.weight.is_some() {
-                edge.node.swap(0, 1);
-                edge.next.swap(0, 1);
+        for i in 0..self.g.edges.len() {
+            if self.g.edges[i].weight.is_some() {
+                self.g.edges[i].node.swap(0, 1);
+                self.g.edges[i].next.swap(0, 1);
             }
         }
-        for node in &mut self.g.nodes {
-            if node.weight.is_some() {
-                node.next.swap(0, 1);
+        for i in 0..self.g.nodes.len() {
+            if self.g.nodes[i].weight.is_some() {
+                self.g.nodes[i].next.swap(0, 1);
             }
         }
     }
@@ -268,14 +273,17 @@ where
     }
 
     /// Remove all edges
-    pub fn clear_edges(&mut self) {
+    pub fn clear_edges(&mut self)
+    where
+        N: Clone,
+    {
         self.edge_count = 0;
         self.free_edge = EdgeIndex::end();
         self.g.edges.clear();
         // clear edges without touching the free list
-        for node in &mut self.g.nodes {
-            if node.weight.is_some() {
-                node.next = [EdgeIndex::end(), EdgeIndex::end()];
+        for i in 0..self.g.nodes.len() {
+            if self.g.nodes[i].weight.is_some() {
+                self.g.nodes[i].next = [EdgeIndex::end(), EdgeIndex::end()];
             }
         }
     }
@@ -366,7 +374,10 @@ where
     /// **Panics** if the `StableGraph` is at the maximum number of nodes for
     /// its index type.
     #[track_caller]
-    pub fn add_node(&mut self, weight: N) -> NodeIndex<Ix> {
+    pub fn add_node(&mut self, weight: N) -> NodeIndex<Ix>
+    where
+        N: Clone,
+    {
         self.try_add_node(weight).unwrap()
     }
 
@@ -377,7 +388,10 @@ where
     /// Return the index of the new node.
     ///
     /// Return [`GraphError::NodeIxLimit`] if the `StableGraph` is at the maximum number of nodes for its index.
-    pub fn try_add_node(&mut self, weight: N) -> Result<NodeIndex<Ix>, GraphError> {
+    pub fn try_add_node(&mut self, weight: N) -> Result<NodeIndex<Ix>, GraphError>
+    where
+        N: Clone,
+    {
         if self.free_node != NodeIndex::end() {
             let node_idx = self.free_node;
             self.occupy_vacant_node(node_idx, weight);
@@ -389,7 +403,10 @@ where
     }
 
     /// free_node: Which free list to update for the vacancy
-    fn add_vacant_node(&mut self, free_node: &mut NodeIndex<Ix>) {
+    fn add_vacant_node(&mut self, free_node: &mut NodeIndex<Ix>)
+    where
+        N: Clone,
+    {
         let node_idx = self.g.add_node(None);
         // link the free list
         let node_slot = &mut self.g.nodes[node_idx.index()];
@@ -410,7 +427,11 @@ where
     /// Computes in **O(e')** time, where **e'** is the number of affected
     /// edges, including *n* calls to `.remove_edge()` where *n* is the number
     /// of edges with an endpoint in `a`.
-    pub fn remove_node(&mut self, a: NodeIndex<Ix>) -> Option<N> {
+    pub fn remove_node(&mut self, a: NodeIndex<Ix>) -> Option<N>
+    where
+        N: Clone,
+        E: Clone,
+    {
         let node_weight = self.g.nodes.get_mut(a.index())?.weight.take()?;
         for d in &DIRECTIONS {
             let k = d.index();
@@ -465,7 +486,11 @@ where
     ///
     /// **Note:** `StableGraph` allows adding parallel (“duplicate”) edges.
     #[track_caller]
-    pub fn add_edge(&mut self, a: NodeIndex<Ix>, b: NodeIndex<Ix>, weight: E) -> EdgeIndex<Ix> {
+    pub fn add_edge(&mut self, a: NodeIndex<Ix>, b: NodeIndex<Ix>, weight: E) -> EdgeIndex<Ix>
+    where
+        N: Clone,
+        E: Clone,
+    {
         let res = self.try_add_edge(a, b, weight);
         if let Err(GraphError::NodeMissed(i)) = res {
             panic!(
@@ -494,7 +519,11 @@ where
         a: NodeIndex<Ix>,
         b: NodeIndex<Ix>,
         weight: E,
-    ) -> Result<EdgeIndex<Ix>, GraphError> {
+    ) -> Result<EdgeIndex<Ix>, GraphError>
+    where
+        N: Clone,
+        E: Clone,
+    {
         let edge_idx;
         let mut new_edge = None::<Edge<_, _>>;
         {
@@ -520,30 +549,30 @@ where
                 edge = new_edge.as_mut().unwrap();
             }
 
-            let wrong_index = match index_twice(&mut self.g.nodes, a.index(), b.index()) {
-                Pair::None => Some(cmp::max(a.index(), b.index())),
-                Pair::One(an) => {
-                    if an.weight.is_none() {
-                        Some(a.index())
-                    } else {
-                        edge.next = an.next;
-                        an.next[0] = edge_idx;
-                        an.next[1] = edge_idx;
-                        None
-                    }
+            let ai = a.index();
+            let bi = b.index();
+            let wrong_index = if ai >= self.g.nodes.len() || bi >= self.g.nodes.len() {
+                Some(cmp::max(ai, bi))
+            } else if ai == bi {
+                if self.g.nodes[ai].weight.is_none() {
+                    Some(ai)
+                } else {
+                    edge.next = self.g.nodes[ai].next;
+                    self.g.nodes[ai].next[0] = edge_idx;
+                    self.g.nodes[ai].next[1] = edge_idx;
+                    None
                 }
-                Pair::Both(an, bn) => {
-                    // a and b are different indices
-                    if an.weight.is_none() {
-                        Some(a.index())
-                    } else if bn.weight.is_none() {
-                        Some(b.index())
-                    } else {
-                        edge.next = [an.next[0], bn.next[1]];
-                        an.next[0] = edge_idx;
-                        bn.next[1] = edge_idx;
-                        None
-                    }
+            } else {
+                // a and b are different indices
+                if self.g.nodes[ai].weight.is_none() {
+                    Some(ai)
+                } else if self.g.nodes[bi].weight.is_none() {
+                    Some(bi)
+                } else {
+                    edge.next = [self.g.nodes[ai].next[0], self.g.nodes[bi].next[1]];
+                    self.g.nodes[ai].next[0] = edge_idx;
+                    self.g.nodes[bi].next[1] = edge_idx;
+                    None
                 }
             };
             if let Some(i) = wrong_index {
@@ -552,13 +581,16 @@ where
             self.edge_count += 1;
         }
         if let Some(edge) = new_edge {
-            self.g.edges.push(edge);
+            self.g.edges.push_back(edge);
         }
         Ok(edge_idx)
     }
 
     /// free_edge: Which free list to update for the vacancy
-    fn add_vacant_edge(&mut self, free_edge: &mut EdgeIndex<Ix>) {
+    fn add_vacant_edge(&mut self, free_edge: &mut EdgeIndex<Ix>)
+    where
+        E: Clone,
+    {
         let edge_idx = EdgeIndex::new(self.g.edges.len());
         debug_assert!(edge_idx != EdgeIndex::end());
         let mut edge = Edge {
@@ -568,7 +600,7 @@ where
         };
         edge.next[0] = *free_edge;
         *free_edge = edge_idx;
-        self.g.edges.push(edge);
+        self.g.edges.push_back(edge);
     }
 
     /// Add or update an edge from `a` to `b`.
@@ -582,7 +614,11 @@ where
     /// **Panics** if any of the nodes don't exist
     /// or the stable graph is at the maximum number of edges for its index (when adding new edge).
     #[track_caller]
-    pub fn update_edge(&mut self, a: NodeIndex<Ix>, b: NodeIndex<Ix>, weight: E) -> EdgeIndex<Ix> {
+    pub fn update_edge(&mut self, a: NodeIndex<Ix>, b: NodeIndex<Ix>, weight: E) -> EdgeIndex<Ix>
+    where
+        N: Clone,
+        E: Clone,
+    {
         self.try_update_edge(a, b, weight).unwrap()
     }
 
@@ -603,7 +639,11 @@ where
         a: NodeIndex<Ix>,
         b: NodeIndex<Ix>,
         weight: E,
-    ) -> Result<EdgeIndex<Ix>, GraphError> {
+    ) -> Result<EdgeIndex<Ix>, GraphError>
+    where
+        N: Clone,
+        E: Clone,
+    {
         if let Some(ix) = self.find_edge(a, b) {
             self[ix] = weight;
             return Ok(ix);
@@ -617,7 +657,11 @@ where
     ///
     /// Computes in **O(e')** time, where **e'** is the number of edges
     /// connected to the same endpoints as `e`.
-    pub fn remove_edge(&mut self, e: EdgeIndex<Ix>) -> Option<E> {
+    pub fn remove_edge(&mut self, e: EdgeIndex<Ix>) -> Option<E>
+    where
+        N: Clone,
+        E: Clone,
+    {
         // every edge is part of two lists,
         // outgoing and incoming edges.
         // Remove it from both
@@ -655,7 +699,10 @@ where
     /// Access the weight for node `a`, mutably.
     ///
     /// Also available with indexing syntax: `&mut graph[a]`.
-    pub fn node_weight_mut(&mut self, a: NodeIndex<Ix>) -> Option<&mut N> {
+    pub fn node_weight_mut(&mut self, a: NodeIndex<Ix>) -> Option<&mut N>
+    where
+        N: Clone,
+    {
         match self.g.nodes.get_mut(a.index()) {
             Some(no) => no.weight.as_mut(),
             None => None,
@@ -675,7 +722,10 @@ where
     ///
     /// The order in which weights are yielded matches the order of their node
     /// indices.
-    pub fn node_weights_mut(&mut self) -> impl Iterator<Item = &mut N> {
+    pub fn node_weights_mut(&mut self) -> impl Iterator<Item = &mut N>
+    where
+        N: Clone,
+    {
         self.g
             .node_weights_mut()
             .filter_map(|maybe_node| maybe_node.as_mut())
@@ -701,7 +751,10 @@ where
     /// Access the weight for edge `e`, mutably
     ///
     /// Also available with indexing syntax: `&mut graph[e]`.
-    pub fn edge_weight_mut(&mut self, e: EdgeIndex<Ix>) -> Option<&mut E> {
+    pub fn edge_weight_mut(&mut self, e: EdgeIndex<Ix>) -> Option<&mut E>
+    where
+        E: Clone,
+    {
         match self.g.edges.get_mut(e.index()) {
             Some(ed) => ed.weight.as_mut(),
             None => None,
@@ -721,10 +774,13 @@ where
     ///
     /// The order in which weights are yielded matches the order of their edge
     /// indices.
-    pub fn edge_weights_mut(&mut self) -> impl Iterator<Item = &mut E> {
+    pub fn edge_weights_mut(&mut self) -> impl Iterator<Item = &mut E>
+    where
+        E: Clone,
+    {
         self.g
             .edge_weights_mut()
-            .filter_map(|maybe_edge| maybe_edge.as_mut())
+            .filter_map(|maybe_edge: &mut Option<E>| maybe_edge.as_mut())
     }
 
     /// Access the source and target nodes for `e`.
@@ -962,7 +1018,11 @@ where
     ) -> (
         impl Iterator<Item = StableGraphNode<N, Ix>>,
         impl Iterator<Item = StableGraphEdge<E, Ix>>,
-    ) {
+    )
+    where
+        N: Clone,
+        E: Clone,
+    {
         let (inner_nodes, inner_edges) = self.g.into_nodes_edges();
 
         (
@@ -1035,6 +1095,8 @@ where
     pub fn retain_nodes<F>(&mut self, mut visit: F)
     where
         F: FnMut(Frozen<Self>, NodeIndex<Ix>) -> bool,
+        N: Clone,
+        E: Clone,
     {
         for i in 0..self.node_bound() {
             let ix = node_index(i);
@@ -1060,6 +1122,8 @@ where
     pub fn retain_edges<F>(&mut self, mut visit: F)
     where
         F: FnMut(Frozen<Self>, EdgeIndex<Ix>) -> bool,
+        N: Clone,
+        E: Clone,
     {
         for i in 0..self.edge_bound() {
             let ix = edge_index(i);
@@ -1092,7 +1156,8 @@ where
         I: IntoIterator,
         I::Item: IntoWeightedEdge<E>,
         <I::Item as IntoWeightedEdge<E>>::NodeId: Into<NodeIndex<Ix>>,
-        N: Default,
+        N: Default + Clone,
+        E: Clone,
     {
         let mut g = Self::with_capacity(0, 0);
         g.extend_with_edges(iterable);
@@ -1148,6 +1213,8 @@ where
     where
         F: FnMut(NodeIndex<Ix>, &'a N) -> N2,
         G: FnMut(EdgeIndex<Ix>, &'a E) -> E2,
+        N2: Clone,
+        E2: Clone,
     {
         let g = self.g.map(
             move |i, w| w.as_ref().map(|w| node_map(i, w)),
@@ -1211,6 +1278,10 @@ where
     where
         F: FnMut(NodeIndex<Ix>, N) -> N2,
         G: FnMut(EdgeIndex<Ix>, E) -> E2,
+        N: Clone,
+        E: Clone,
+        N2: Clone,
+        E2: Clone,
     {
         let g = self.g.map_owned(
             move |i, w| w.map(|w| node_map(i, w)),
@@ -1269,6 +1340,8 @@ where
     where
         F: FnMut(NodeIndex<Ix>, &'a N) -> Option<N2>,
         G: FnMut(EdgeIndex<Ix>, &'a E) -> Option<E2>,
+        N2: Clone,
+        E2: Clone,
     {
         let node_bound = self.node_bound();
         let edge_bound = self.edge_bound();
@@ -1358,6 +1431,10 @@ where
     where
         F: FnMut(NodeIndex<Ix>, N) -> Option<N2>,
         G: FnMut(EdgeIndex<Ix>, E) -> Option<E2>,
+        N: Clone,
+        E: Clone,
+        N2: Clone,
+        E2: Clone,
     {
         let node_bound = self.node_bound();
         let edge_bound = self.edge_bound();
@@ -1434,7 +1511,8 @@ where
         I: IntoIterator,
         I::Item: IntoWeightedEdge<E>,
         <I::Item as IntoWeightedEdge<E>>::NodeId: Into<NodeIndex<Ix>>,
-        N: Default,
+        N: Default + Clone,
+        E: Clone,
     {
         let iter = iterable.into_iter();
 
@@ -1450,17 +1528,20 @@ where
     //
     // internal methods
     //
-    fn raw_nodes(&self) -> &[Node<Option<N>, Ix>] {
+    fn raw_nodes(&self) -> &ImblVec<Node<Option<N>, Ix>> {
         self.g.raw_nodes()
     }
 
-    fn raw_edges(&self) -> &[Edge<Option<E>, Ix>] {
+    fn raw_edges(&self) -> &ImblVec<Edge<Option<E>, Ix>> {
         self.g.raw_edges()
     }
 
     /// Create a new node using a vacant position,
     /// updating the free nodes doubly linked list.
-    fn occupy_vacant_node(&mut self, node_idx: NodeIndex<Ix>, weight: N) {
+    fn occupy_vacant_node(&mut self, node_idx: NodeIndex<Ix>, weight: N)
+    where
+        N: Clone,
+    {
         let node_slot = &mut self.g.nodes[node_idx.index()];
         let _old = node_slot.weight.replace(weight);
         debug_assert!(_old.is_none());
@@ -1483,7 +1564,7 @@ where
     /// adding vacant nodes for padding if needed.
     fn ensure_node_exists(&mut self, node_ix: NodeIndex<Ix>)
     where
-        N: Default,
+        N: Default + Clone,
     {
         if let Some(Some(_)) = self.g.node_weight(node_ix) {
             return;
@@ -1498,7 +1579,11 @@ where
 
     #[cfg(feature = "serde-1")]
     /// Fix up node and edge links after deserialization
-    fn link_edges(&mut self) -> Result<(), NodeIndex<Ix>> {
+    fn link_edges(&mut self) -> Result<(), NodeIndex<Ix>>
+    where
+        N: Clone,
+        E: Clone,
+    {
         // set up free node list
         self.node_count = 0;
         self.edge_count = 0;
@@ -1519,29 +1604,32 @@ where
         self.free_node = free_node;
 
         let mut free_edge = EdgeIndex::end();
-        for (edge_index, edge) in self.g.edges.iter_mut().enumerate() {
-            if edge.weight.is_none() {
+        for edge_index in 0..self.g.edges.len() {
+            if self.g.edges[edge_index].weight.is_none() {
                 // free edge
-                edge.next = [free_edge, EdgeIndex::end()];
+                self.g.edges[edge_index].next = [free_edge, EdgeIndex::end()];
                 free_edge = EdgeIndex::new(edge_index);
                 continue;
             }
-            let a = edge.source();
-            let b = edge.target();
+            let a = self.g.edges[edge_index].source();
+            let b = self.g.edges[edge_index].target();
             let edge_idx = EdgeIndex::new(edge_index);
-            match index_twice(&mut self.g.nodes, a.index(), b.index()) {
-                Pair::None => return Err(if a > b { a } else { b }),
-                Pair::One(an) => {
-                    edge.next = an.next;
-                    an.next[0] = edge_idx;
-                    an.next[1] = edge_idx;
-                }
-                Pair::Both(an, bn) => {
-                    // a and b are different indices
-                    edge.next = [an.next[0], bn.next[1]];
-                    an.next[0] = edge_idx;
-                    bn.next[1] = edge_idx;
-                }
+            let ai = a.index();
+            let bi = b.index();
+            let nlen = self.g.nodes.len();
+            if ai >= nlen || bi >= nlen {
+                return Err(if a > b { a } else { b });
+            }
+            if ai == bi {
+                let prev = self.g.nodes[ai].next;
+                self.g.edges[edge_index].next = prev;
+                self.g.nodes[ai].next[0] = edge_idx;
+                self.g.nodes[ai].next[1] = edge_idx;
+            } else {
+                let prev = [self.g.nodes[ai].next[0], self.g.nodes[bi].next[1]];
+                self.g.edges[edge_index].next = prev;
+                self.g.nodes[ai].next[0] = edge_idx;
+                self.g.nodes[bi].next[1] = edge_idx;
             }
             self.edge_count += 1;
         }
@@ -1645,6 +1733,7 @@ impl<N, E, Ty, Ix> IndexMut<NodeIndex<Ix>> for StableGraph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
 {
     fn index_mut(&mut self, index: NodeIndex<Ix>) -> &mut N {
         self.node_weight_mut(index).unwrap()
@@ -1672,6 +1761,7 @@ impl<N, E, Ty, Ix> IndexMut<EdgeIndex<Ix>> for StableGraph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    E: Clone,
 {
     fn index_mut(&mut self, index: EdgeIndex<Ix>) -> &mut E {
         self.edge_weight_mut(index).unwrap()
@@ -1698,24 +1788,35 @@ impl<N, E, Ty, Ix> From<Graph<N, E, Ty, Ix>> for StableGraph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn from(g: Graph<N, E, Ty, Ix>) -> Self {
-        let nodes = g.nodes.into_iter().map(|e| Node {
-            weight: Some(e.weight),
-            next: e.next,
-        });
-        let edges = g.edges.into_iter().map(|e| Edge {
-            weight: Some(e.weight),
-            node: e.node,
-            next: e.next,
-        });
+        let node_count = g.node_count();
+        let edge_count = g.edge_count();
+        let (inner_nodes, inner_edges) = g.into_nodes_edges();
+        let nodes: ImblVec<_> = inner_nodes
+            .into_iter()
+            .map(|e| Node {
+                weight: Some(e.weight),
+                next: e.next,
+            })
+            .collect();
+        let edges: ImblVec<_> = inner_edges
+            .into_iter()
+            .map(|e| Edge {
+                weight: Some(e.weight),
+                node: e.node,
+                next: e.next,
+            })
+            .collect();
         StableGraph {
-            node_count: nodes.len(),
-            edge_count: edges.len(),
+            node_count,
+            edge_count,
             g: Graph {
-                edges: edges.collect(),
-                nodes: nodes.collect(),
-                ty: g.ty,
+                edges,
+                nodes,
+                ty: PhantomData,
             },
             free_node: NodeIndex::end(),
             free_edge: EdgeIndex::end(),
@@ -1737,6 +1838,8 @@ impl<N, E, Ty, Ix> From<StableGraph<N, E, Ty, Ix>> for Graph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn from(graph: StableGraph<N, E, Ty, Ix>) -> Self {
         let mut result_g = Graph::with_capacity(graph.node_count(), graph.edge_count());
@@ -1748,7 +1851,7 @@ where
                 node_index_map[i] = result_g.add_node(nw);
             }
         }
-        for edge in graph.g.edges {
+        for edge in graph.g.edges.into_iter() {
             let source_index = edge.source().index();
             let target_index = edge.target().index();
             if let Some(ew) = edge.weight {
@@ -1764,9 +1867,8 @@ where
 }
 
 /// Iterator over all nodes of a graph.
-#[derive(Debug, Clone)]
 pub struct NodeReferences<'a, N: 'a, Ix: IndexType = DefaultIx> {
-    iter: iter::Enumerate<slice::Iter<'a, Node<Option<N>, Ix>>>,
+    iter: iter::Enumerate<imbl::vector::Iter<'a, Node<Option<N>, Ix>>>,
 }
 
 impl<'a, N, Ix> Iterator for NodeReferences<'a, N, Ix>
@@ -1843,7 +1945,7 @@ where
 {
     /// starting node to skip over
     skip_start: NodeIndex<Ix>,
-    edges: &'a [Edge<Option<E>, Ix>],
+    edges: &'a ImblVec<Edge<Option<E>, Ix>>,
 
     /// Next edge to visit.
     next: [EdgeIndex<Ix>; 2],
@@ -1962,9 +2064,8 @@ fn swap_pair<T>(mut x: [T; 2]) -> [T; 2] {
 }
 
 /// Iterator over all edges of a graph.
-#[derive(Debug, Clone)]
 pub struct EdgeReferences<'a, E: 'a, Ix: 'a = DefaultIx> {
-    iter: iter::Enumerate<slice::Iter<'a, Edge<Option<E>, Ix>>>,
+    iter: iter::Enumerate<imbl::vector::Iter<'a, Edge<Option<E>, Ix>>>,
 }
 
 impl<'a, E, Ix> Iterator for EdgeReferences<'a, E, Ix>
@@ -2000,9 +2101,8 @@ where
 }
 
 /// An iterator over either the nodes without edges to them or from them.
-#[derive(Debug, Clone)]
 pub struct Externals<'a, N: 'a, Ty, Ix: IndexType = DefaultIx> {
-    iter: iter::Enumerate<slice::Iter<'a, Node<Option<N>, Ix>>>,
+    iter: iter::Enumerate<imbl::vector::Iter<'a, Node<Option<N>, Ix>>>,
     dir: Direction,
     ty: PhantomData<Ty>,
 }
@@ -2044,7 +2144,7 @@ where
 pub struct Neighbors<'a, E: 'a, Ix: 'a = DefaultIx> {
     /// starting node to skip over
     skip_start: NodeIndex<Ix>,
-    edges: &'a [Edge<Option<E>, Ix>],
+    edges: &'a ImblVec<Edge<Option<E>, Ix>>,
     next: [EdgeIndex<Ix>; 2],
 }
 
@@ -2172,9 +2272,8 @@ impl<Ix: IndexType> WalkNeighbors<Ix> {
 }
 
 /// Iterator over the node indices of a graph.
-#[derive(Debug, Clone)]
 pub struct NodeIndices<'a, N: 'a, Ix: 'a = DefaultIx> {
-    iter: iter::Enumerate<slice::Iter<'a, Node<Option<N>, Ix>>>,
+    iter: iter::Enumerate<imbl::vector::Iter<'a, Node<Option<N>, Ix>>>,
 }
 
 impl<N, Ix: IndexType> Iterator for NodeIndices<'_, N, Ix> {
@@ -2210,9 +2309,8 @@ impl<N, Ix: IndexType> DoubleEndedIterator for NodeIndices<'_, N, Ix> {
 /// Iterator over the edge indices of a graph.
 ///
 /// Note: `EdgeIndices` borrows a graph.
-#[derive(Debug, Clone)]
 pub struct EdgeIndices<'a, E: 'a, Ix: 'a = DefaultIx> {
-    iter: iter::Enumerate<slice::Iter<'a, Edge<Option<E>, Ix>>>,
+    iter: iter::Enumerate<imbl::vector::Iter<'a, Edge<Option<E>, Ix>>>,
 }
 
 impl<E, Ix: IndexType> Iterator for EdgeIndices<'_, E, Ix> {

@@ -35,10 +35,10 @@ fn random_01<G: Gen>(g: &mut G) -> f64 {
 /// Requires crate feature `"quickcheck"`
 impl<N, E, Ty, Ix> Arbitrary for Graph<N, E, Ty, Ix>
 where
-    N: Arbitrary,
-    E: Arbitrary,
-    Ty: EdgeType + Send + 'static,
-    Ix: IndexType + Send,
+    N: Arbitrary + Sync,
+    E: Arbitrary + Sync,
+    Ty: EdgeType + Send + Sync + 'static,
+    Ix: IndexType + Send + Sync,
 {
     fn arbitrary<G: Gen>(g: &mut G) -> Self {
         let nodes = usize::arbitrary(g);
@@ -103,10 +103,10 @@ where
 /// Requires crate features `"quickcheck"` and `"stable_graph"`
 impl<N, E, Ty, Ix> Arbitrary for StableGraph<N, E, Ty, Ix>
 where
-    N: Arbitrary,
-    E: Arbitrary,
-    Ty: EdgeType + Send + 'static,
-    Ix: IndexType + Send,
+    N: Arbitrary + Sync,
+    E: Arbitrary + Sync,
+    Ty: EdgeType + Send + Sync + 'static,
+    Ix: IndexType + Send + Sync,
 {
     fn arbitrary<G: Gen>(g: &mut G) -> Self {
         let nodes = usize::arbitrary(g);

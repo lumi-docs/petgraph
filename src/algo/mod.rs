@@ -481,6 +481,8 @@ pub fn condensation<N, E, Ty, Ix>(
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     let sccs = kosaraju_scc(&g);
     let mut condensed: Graph<Vec<N>, E, Ty, Ix> = Graph::with_capacity(sccs.len(), g.edge_count());

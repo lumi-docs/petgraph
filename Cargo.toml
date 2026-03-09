@@ -41,6 +41,7 @@ name = "petgraph"
 debug = true
 
 [dependencies]
+imbl = "3"
 fixedbitset = { version = "0.5.7", default-features = false }
 indexmap = { version = "2.5.0", default-features = false }
 hashbrown = { version = "^0.15.0", default-features = false, features = ["default-hasher", "inline-more"] }

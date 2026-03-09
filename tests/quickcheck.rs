@@ -574,9 +574,9 @@ fn graph_condensation_acyclic() {
 }
 
 #[derive(Debug, Clone)]
-struct Dag<N: Default + Clone + Send + 'static>(Graph<N, ()>);
+struct Dag<N: Default + Clone + Send + Sync + 'static>(Graph<N, ()>);
 
-impl<N: Default + Clone + Send + 'static> Arbitrary for Dag<N> {
+impl<N: Default + Clone + Send + Sync + 'static> Arbitrary for Dag<N> {
     fn arbitrary<G: Gen>(g: &mut G) -> Self {
         let nodes = usize::arbitrary(g);
         if nodes == 0 {

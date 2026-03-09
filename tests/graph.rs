@@ -1981,7 +1981,7 @@ fn neighbor_order() {
 #[test]
 fn dot() {
     // test alternate formatting
-    #[derive(Debug)]
+    #[derive(Debug, Clone)]
     #[allow(unused)]
     struct Record {
         a: i32,
@@ -2036,7 +2036,7 @@ fn filtered() {
 #[test]
 fn filtered_edge_reverse() {
     use petgraph::visit::EdgeFiltered;
-    #[derive(Eq, PartialEq)]
+    #[derive(Eq, PartialEq, Clone)]
     enum E {
         A,
         B,

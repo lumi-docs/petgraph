@@ -660,7 +660,7 @@ impl<G: Visitable> Visitable for Acyclic<G> {
 macro_rules! impl_graph_traits {
     ($graph_type:ident) => {
         // Remove edge and node methods (not available through traits)
-        impl<N, E, Ix: IndexType> Acyclic<$graph_type<N, E, Ix>> {
+        impl<N: Clone, E: Clone, Ix: IndexType> Acyclic<$graph_type<N, E, Ix>> {
             /// Remove an edge and return its edge weight, or None if it didn't exist.
             ///
             /// Pass through to underlying graph.

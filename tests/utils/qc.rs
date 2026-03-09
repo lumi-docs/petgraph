@@ -37,8 +37,8 @@ pub struct Tournament<N, E>(pub DiGraph<N, E>);
 /// to mitigate the high edge count.
 impl<N, E> Arbitrary for Tournament<N, E>
 where
-    N: NodeTrait + Arbitrary,
-    E: Arbitrary,
+    N: NodeTrait + Arbitrary + Sync,
+    E: Arbitrary + Sync,
 {
     fn arbitrary<G: Gen>(g: &mut G) -> Self {
         let nodes = usize::arbitrary(g) / 4;

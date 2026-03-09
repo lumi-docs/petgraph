@@ -108,6 +108,8 @@ impl<N, E, Ty, Ix> DataMapMut for Graph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn node_weight_mut(&mut self, id: Self::NodeId) -> Option<&mut Self::NodeWeight> {
         self.node_weight_mut(id)
@@ -136,6 +138,8 @@ impl<N, E, Ty, Ix> DataMapMut for StableGraph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn node_weight_mut(&mut self, id: Self::NodeId) -> Option<&mut Self::NodeWeight> {
         self.node_weight_mut(id)
@@ -149,6 +153,8 @@ impl<N, E, Ty, Ix> Build for Graph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn add_node(&mut self, weight: Self::NodeWeight) -> Self::NodeId {
         self.add_node(weight)
@@ -176,6 +182,8 @@ impl<N, E, Ty, Ix> Build for StableGraph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn add_node(&mut self, weight: Self::NodeWeight) -> Self::NodeId {
         self.add_node(weight)
@@ -237,6 +245,8 @@ impl<N, E, Ty, Ix> Create for Graph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn with_capacity(nodes: usize, edges: usize) -> Self {
         Self::with_capacity(nodes, edges)
@@ -248,6 +258,8 @@ impl<N, E, Ty, Ix> Create for StableGraph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn with_capacity(nodes: usize, edges: usize) -> Self {
         Self::with_capacity(nodes, edges)
@@ -341,6 +353,8 @@ impl<N, E, Ty, Ix> FromElements for Graph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn from_elements<I>(iterable: I) -> Self
     where
@@ -356,6 +370,8 @@ impl<N, E, Ty, Ix> FromElements for StableGraph<N, E, Ty, Ix>
 where
     Ty: EdgeType,
     Ix: IndexType,
+    N: Clone,
+    E: Clone,
 {
     fn from_elements<I>(iterable: I) -> Self
     where
